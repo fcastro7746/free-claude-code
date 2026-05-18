@@ -12,6 +12,7 @@ from typing import Any, Literal
 from dotenv import dotenv_values
 from pydantic import ValidationError
 
+from config.paths import managed_env_path
 from config.provider_catalog import PROVIDER_CATALOG
 from config.settings import Settings
 
@@ -34,7 +35,6 @@ SourceType = Literal[
 ]
 
 MASKED_SECRET = "********"
-MANAGED_ENV_RELATIVE = Path(".config") / "free-claude-code" / ".env"
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,14 +175,6 @@ FIELDS: tuple[ConfigFieldSpec, ...] = (
         settings_attr="zai_api_key",
         secret=True,
         description="Z.ai Coding Plan API key.",
-    ),
-    ConfigFieldSpec(
-        "ZAI_BASE_URL",
-        "Z.ai Base URL",
-        "providers",
-        settings_attr="zai_base_url",
-        default="https://api.z.ai/api/coding/paas/v4",
-        description="Z.ai OpenAI-compatible Coding Plan endpoint.",
     ),
     ConfigFieldSpec(
         "LM_STUDIO_BASE_URL",
@@ -414,14 +406,6 @@ FIELDS: tuple[ConfigFieldSpec, ...] = (
         restart_required=True,
     ),
     ConfigFieldSpec(
-        "LOG_FILE",
-        "Log File",
-        "runtime",
-        settings_attr="log_file",
-        default="logs/server.log",
-        restart_required=True,
-    ),
-    ConfigFieldSpec(
         "MESSAGING_PLATFORM",
         "Messaging Platform",
         "messaging",
@@ -482,26 +466,10 @@ FIELDS: tuple[ConfigFieldSpec, ...] = (
         session_sensitive=True,
     ),
     ConfigFieldSpec(
-        "CLAUDE_WORKSPACE",
-        "Claude Workspace",
-        "messaging",
-        settings_attr="claude_workspace",
-        default="./agent_workspace",
-        session_sensitive=True,
-    ),
-    ConfigFieldSpec(
         "ALLOWED_DIR",
         "Allowed Directory",
         "messaging",
         settings_attr="allowed_dir",
-        session_sensitive=True,
-    ),
-    ConfigFieldSpec(
-        "CLAUDE_CLI_BIN",
-        "Claude CLI Binary",
-        "messaging",
-        settings_attr="claude_cli_bin",
-        default="claude",
         session_sensitive=True,
     ),
     ConfigFieldSpec(
@@ -776,12 +744,6 @@ FIELDS: tuple[ConfigFieldSpec, ...] = (
 )
 
 FIELD_BY_KEY = {field.key: field for field in FIELDS}
-
-
-def managed_env_path() -> Path:
-    """Return the admin-managed user config path."""
-
-    return Path.home() / MANAGED_ENV_RELATIVE
 
 
 def repo_env_path() -> Path:
