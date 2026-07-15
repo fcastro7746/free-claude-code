@@ -14,6 +14,12 @@ from messaging.transcription import transcribe_audio
 from providers.nvidia_nim.voice import transcribe_audio_file
 
 
+class FakeRivaClient(ModuleType):
+    Auth: MagicMock
+    RecognitionConfig: MagicMock
+    ASRService: MagicMock
+
+
 def test_transcribe_audio_nvidia_nim_forwards_api_key(tmp_path: Path) -> None:
     wav = tmp_path / "stub.wav"
     wav.write_bytes(b"\x00" * 128)
@@ -78,8 +84,10 @@ def test_nim_transcription_requires_voice_extra(tmp_path: Path) -> None:
         )
 
 
-def _fake_riva_client(*, transcript: str) -> tuple[ModuleType, MagicMock, MagicMock]:
-    client = ModuleType("riva.client")
+def _fake_riva_client(
+    *, transcript: str
+) -> tuple[FakeRivaClient, MagicMock, MagicMock]:
+    client = FakeRivaClient("riva.client")
     auth = MagicMock(name="Auth")
     recognition_config = MagicMock(name="RecognitionConfig")
     service = MagicMock(name="ASRService")

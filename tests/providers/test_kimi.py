@@ -2,7 +2,7 @@ from unittest.mock import patch
 
 import pytest
 
-from api.models.anthropic import Message, MessagesRequest
+from api.models.anthropic import Message, MessagesRequest, ThinkingConfig
 from core.anthropic import ReasoningReplayMode
 from core.anthropic.conversion import OpenAIConversionError
 from providers.base import ProviderConfig
@@ -12,7 +12,7 @@ from providers.kimi import KimiProvider
 from providers.kimi.request import build_request_body
 
 
-def _request(*, thinking: dict | None = None) -> MessagesRequest:
+def _request(*, thinking: ThinkingConfig | None = None) -> MessagesRequest:
     return MessagesRequest(
         model="kimi-k2.5",
         max_tokens=128,
@@ -42,7 +42,7 @@ def test_kimi_provider_uses_default_and_custom_base_urls() -> None:
 
 
 def test_kimi_provider_passes_effective_thinking_setting_to_builder() -> None:
-    request = _request(thinking={"enabled": False})
+    request = _request(thinking=ThinkingConfig(enabled=False))
     with (
         patch("providers.openai_compat.AsyncOpenAI"),
         patch(
