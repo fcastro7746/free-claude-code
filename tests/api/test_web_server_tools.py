@@ -4,6 +4,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 import pytest
 
+import api.web_server_tools as compatibility_web_tools
 import api.web_tools.constants as web_tool_constants
 from api.model_router import ModelRouter, ResolvedModel, RoutedMessagesRequest
 from api.models.anthropic import Message, MessagesRequest, Tool
@@ -34,6 +35,20 @@ _STRICT_EGRESS = WebFetchEgressPolicy(
     allow_private_network_targets=False,
     allowed_schemes=frozenset({"http", "https"}),
 )
+
+
+def test_web_server_tools_compatibility_exports_match_split_modules():
+    assert compatibility_web_tools.WebFetchEgressPolicy is WebFetchEgressPolicy
+    assert compatibility_web_tools.WebFetchEgressViolation is WebFetchEgressViolation
+    assert compatibility_web_tools.enforce_web_fetch_egress is enforce_web_fetch_egress
+    assert (
+        compatibility_web_tools.is_web_server_tool_request is is_web_server_tool_request
+    )
+    assert (
+        compatibility_web_tools.stream_web_server_tool_response
+        is stream_web_server_tool_response
+    )
+    assert compatibility_web_tools.httpx is httpx
 
 
 class FixedProviderModelRouter(ModelRouter):
