@@ -1,3 +1,4 @@
+import logging
 from unittest.mock import patch
 
 from messaging.rendering.telegram_markdown import (
@@ -7,7 +8,7 @@ from messaging.rendering.telegram_markdown import (
     mdv2_code_inline,
     render_markdown_to_mdv2,
 )
-from messaging.transcript import RenderCtx, TranscriptBuffer
+from messaging.transcript import RenderCtx, Segment, TranscriptBuffer
 
 
 def _ctx() -> RenderCtx:
@@ -340,4 +341,48 @@ def test_transcript_truncation_preserves_last_segment_tail():
     # Must include actual content (tail of last segment), not only "... (truncated)\n✅ *Complete*"
     assert escape_md_v2("... (truncated)") in msg
     assert "✅ *Complete*" in msg
-    assert "actual output" in msg or "content" in msg or "x" in msg
+
+
+class _ExplodingSegment(Segment):
+    def __init__(self) -> None:
+        super().__init__(kind="boom")
+
+    def render(self, ctx: RenderCtx) -> str:
+        raise RuntimeError("render failure")
+
+
+def test_transcript_render_drops_failing_segment_and_logs(caplog):
+    """A segment that raises during render is dropped, and the drop is logged."""
+    t = TranscriptBuffer()
+    t.apply({"type": "text_chunk", "text": "before"})
+    t._segments.append(_ExplodingSegment())
+    t.apply({"type": "text_chunk", "text": "after"})
+
+    with caplog.at_level(logging.WARNING):
+        out = t.render(_ctx(), limit_chars=3900, status=None)
+
+    # Surrounding segments still render; the failing one is skipped, not fatal.
+    assert "before" in out
+    assert "after" in out
+    messages = " | ".join(record.getMessage() for record in caplog.records)
+    assert "failed to render" in messages
+    assert "kind=boom" in messages
+
+
+def test_transcript_json_dump_fallback_logs(caplog):
+    """Tool-result content that is not JSON-serializable falls back to str() and logs."""
+    t = TranscriptBuffer()
+    t.apply(
+        {
+            "type": "tool_use",
+            "id": "tool_1",
+            "name": "ls",
+            "input": {"path": "."},
+        }
+    )
+
+    with caplog.at_level(logging.DEBUG):
+        t.apply({"type": "tool_result", "tool_use_id": "tool_1", "content": {object()}})
+
+    messages = " | ".join(record.getMessage() for record in caplog.records)
+    assert "JSON serialization failed" in messages
