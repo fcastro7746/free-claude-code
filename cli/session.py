@@ -165,6 +165,11 @@ class CLISession:
                 settings_json = json.dumps({"plansDirectory": self.plans_directory})
                 cmd.extend(["--settings", settings_json])
 
+            launch_fields = (
+                {"prompt": prompt, "cli_argv": cmd}
+                if self._log_raw_cli_diagnostics
+                else {"prompt_chars": len(prompt), "cli_arg_count": len(cmd)}
+            )
             trace_event(
                 stage="claude_cli",
                 event="claude_cli.process.launch",
@@ -175,10 +180,9 @@ class CLISession:
                     else None
                 ),
                 fork_session=fork_session,
-                prompt=prompt,
                 cwd=self.workspace,
                 claude_binary=self.claude_bin,
-                cli_argv=cmd,
+                **launch_fields,
             )
 
             try:

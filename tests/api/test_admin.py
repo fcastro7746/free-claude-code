@@ -6,7 +6,6 @@ from unittest.mock import patch
 import httpx
 from fastapi.testclient import TestClient
 
-from api.admin_config import MASKED_SECRET
 from api.admin_urls import local_admin_url
 from api.app import create_app
 from config.settings import Settings
@@ -110,7 +109,7 @@ def test_admin_config_masks_secrets_and_exposes_manifest(monkeypatch, tmp_path):
         field for field in body["fields"] if field["key"] == "ANTHROPIC_AUTH_TOKEN"
     )
     assert auth_field["secret"] is True
-    assert auth_field["value"] == MASKED_SECRET
+    assert auth_field["value"] == ""
     assert auth_field["source"] == "template"
 
 
@@ -145,6 +144,27 @@ def test_admin_validate_rejects_bad_model_shape(monkeypatch, tmp_path):
     body = response.json()
     assert body["valid"] is False
     assert any("provider type" in error for error in body["errors"])
+
+
+def test_admin_validate_rejects_remote_host_without_auth(monkeypatch, tmp_path):
+    _set_home(monkeypatch, tmp_path)
+    _clear_process_config(monkeypatch)
+    app = create_app(lifespan_enabled=False)
+
+    response = _local_client(app).post(
+        "/admin/api/config/validate",
+        json={
+            "values": {
+                "HOST": "0.0.0.0",
+                "ANTHROPIC_AUTH_TOKEN": "",
+            }
+        },
+    )
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["valid"] is False
+    assert any("at least 16 characters" in error for error in body["errors"])
 
 
 def test_admin_apply_writes_complete_managed_env_and_masks_preview(

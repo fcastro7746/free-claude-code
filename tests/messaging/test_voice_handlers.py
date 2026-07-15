@@ -50,6 +50,27 @@ async def test_telegram_voice_unauthorized_ignored(telegram_platform):
 
 
 @pytest.mark.asyncio
+async def test_telegram_voice_without_allowlist_is_rejected():
+    with patch("messaging.platforms.telegram.TELEGRAM_AVAILABLE", True):
+        platform = TelegramPlatform(
+            bot_token="test_token",
+            allowed_user_id=None,
+        )
+    handler = AsyncMock()
+    platform.on_message(handler)
+    mock_update = MagicMock()
+    mock_update.message.voice = MagicMock(file_id="f1", mime_type="audio/ogg")
+    mock_update.effective_user.id = 12345
+    mock_update.effective_chat.id = 6789
+    mock_update.message.reply_text = AsyncMock()
+
+    await platform._on_telegram_voice(mock_update, MagicMock())
+
+    handler.assert_not_called()
+    mock_update.message.reply_text.assert_not_called()
+
+
+@pytest.mark.asyncio
 async def test_telegram_voice_success_invokes_handler(telegram_platform):
     """Successful transcription invokes message handler with transcribed text."""
     handler = AsyncMock()

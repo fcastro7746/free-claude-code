@@ -1,12 +1,17 @@
 """Dependency injection for FastAPI."""
 
+import ipaddress
 import secrets
 
 from fastapi import Depends, HTTPException, Request
 from loguru import logger
 from starlette.applications import Starlette
 
-from config.settings import Settings
+from config.settings import (
+    Settings,
+    has_secure_remote_auth_token,
+    is_loopback_bind_host,
+)
 from config.settings import get_settings as _get_settings
 from core.anthropic import get_user_facing_error_message
 from providers.base import BaseProvider
@@ -21,6 +26,17 @@ from providers.registry import PROVIDER_DESCRIPTORS, ProviderRegistry
 # when there is no ``Request``/``app`` (unit tests, scripts). HTTP handlers must pass
 # ``app`` to :func:`resolve_provider` so the app-scoped registry is used.
 _providers: dict[str, BaseProvider] = {}
+
+
+def _request_uses_loopback_socket(request: Request, settings: Settings) -> bool:
+    server = request.scope.get("server")
+    if not server:
+        return is_loopback_bind_host(settings.host)
+    host = str(server[0]).removeprefix("[").removesuffix("]")
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return is_loopback_bind_host(settings.host)
 
 
 def get_settings() -> Settings:
@@ -94,12 +110,24 @@ def require_api_key(
     """Require a server API key (Anthropic-style).
 
     Checks `x-api-key` header or `Authorization: Bearer ...` against
-    `Settings.anthropic_auth_token`. If `ANTHROPIC_AUTH_TOKEN` is empty, this is a no-op.
+    `Settings.anthropic_auth_token`. Empty tokens are allowed only on loopback binds.
     """
     anthropic_auth_token = settings.anthropic_auth_token
+    network_exposed = not is_loopback_bind_host(
+        settings.host
+    ) or not _request_uses_loopback_socket(request, settings)
     if not anthropic_auth_token:
-        # No API key configured -> allow
-        return
+        if not network_exposed:
+            return
+        raise HTTPException(
+            status_code=503,
+            detail="Server authentication is not configured",
+        )
+    if network_exposed and not has_secure_remote_auth_token(anthropic_auth_token):
+        raise HTTPException(
+            status_code=503,
+            detail="Server authentication is not securely configured",
+        )
 
     header = (
         request.headers.get("x-api-key")

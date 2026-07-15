@@ -1,9 +1,12 @@
 from unittest.mock import patch
 
+import pytest
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
+from starlette.requests import Request
 
 from api.app import create_app
-from api.dependencies import get_settings
+from api.dependencies import get_settings, require_api_key
 from config.settings import Settings
 
 app = create_app()
@@ -93,3 +96,35 @@ def test_root_get_requires_auth_but_root_probes_are_public():
     assert options.headers["Allow"] == "GET, HEAD, OPTIONS"
 
     app.dependency_overrides.clear()
+
+
+def test_remote_bind_fails_closed_when_auth_is_missing():
+    client = TestClient(app)
+    settings = Settings.model_construct(
+        host="0.0.0.0",
+        anthropic_auth_token="",
+    )
+    app.dependency_overrides[get_settings] = lambda: settings
+
+    response = client.get("/v1/models")
+
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Server authentication is not configured"
+    app.dependency_overrides.clear()
+
+
+def test_remote_socket_fails_closed_even_when_configured_host_is_loopback():
+    settings = Settings.model_construct(
+        host="127.0.0.1",
+        anthropic_auth_token="",
+    )
+    request = Request(
+        {
+            "type": "http",
+            "headers": [],
+            "server": ("192.0.2.10", 8082),
+        }
+    )
+
+    with pytest.raises(HTTPException, match="authentication is not configured"):
+        require_api_key(request, settings)

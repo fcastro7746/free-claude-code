@@ -22,6 +22,37 @@ class TestSettings:
         settings = Settings()
         assert settings is not None
 
+    def test_server_defaults_to_loopback(self, monkeypatch):
+        from config.settings import Settings
+
+        monkeypatch.delenv("HOST", raising=False)
+        monkeypatch.setitem(Settings.model_config, "env_file", ())
+
+        assert Settings().host == "127.0.0.1"
+
+    @pytest.mark.parametrize("token", ["", "freecc", "too-short"])
+    def test_remote_bind_rejects_missing_or_weak_auth(
+        self, monkeypatch, token: str
+    ) -> None:
+        from config.settings import Settings
+
+        monkeypatch.setenv("HOST", "0.0.0.0")
+        monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", token)
+        monkeypatch.setitem(Settings.model_config, "env_file", ())
+
+        with pytest.raises(ValidationError, match="at least 16 characters"):
+            Settings()
+
+    def test_remote_bind_accepts_strong_auth(self, monkeypatch) -> None:
+        from config.settings import Settings
+
+        monkeypatch.setenv("HOST", "0.0.0.0")
+        monkeypatch.setenv("ANTHROPIC_AUTH_TOKEN", "long-random-token-value")
+        monkeypatch.setitem(Settings.model_config, "env_file", ())
+
+        settings = Settings()
+        assert settings.host == "0.0.0.0"
+
     def test_default_values(self, monkeypatch):
         """Test default values are set and have correct types."""
         from config.settings import Settings

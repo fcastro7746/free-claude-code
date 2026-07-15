@@ -336,9 +336,12 @@ FIELDS: tuple[ConfigFieldSpec, ...] = (
         "runtime",
         "secret",
         settings_attr="anthropic_auth_token",
-        default="freecc",
+        default="",
         secret=True,
-        description="Protects Claude/API access. It is not admin-page login.",
+        description=(
+            "Protects Claude/API access. Required for non-loopback hosts; use at "
+            "least 16 characters. It is not admin-page login."
+        ),
     ),
     ConfigFieldSpec(
         "PROVIDER_RATE_LIMIT",
@@ -393,7 +396,7 @@ FIELDS: tuple[ConfigFieldSpec, ...] = (
         "Server Host",
         "runtime",
         settings_attr="host",
-        default="0.0.0.0",
+        default="127.0.0.1",
         restart_required=True,
     ),
     ConfigFieldSpec(

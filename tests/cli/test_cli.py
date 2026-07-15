@@ -212,9 +212,12 @@ class TestCLISession:
         mock_process.wait.return_value = 0
         mock_process.returncode = 0
 
-        with patch(
-            "asyncio.create_subprocess_exec", new_callable=AsyncMock
-        ) as mock_exec:
+        with (
+            patch(
+                "asyncio.create_subprocess_exec", new_callable=AsyncMock
+            ) as mock_exec,
+            patch("cli.session.trace_event") as trace_mock,
+        ):
             mock_exec.return_value = mock_process
 
             events = [e async for e in session.start_task("Hello")]
@@ -237,6 +240,14 @@ class TestCLISession:
             assert events[3] == {"type": "exit", "code": 0, "stderr": None}
 
             assert session.current_session_id == "sess_1"
+            launch = next(
+                call.kwargs
+                for call in trace_mock.call_args_list
+                if call.kwargs["event"] == "claude_cli.process.launch"
+            )
+            assert launch["prompt_chars"] == len("Hello")
+            assert "prompt" not in launch
+            assert "cli_argv" not in launch
 
     @pytest.mark.asyncio
     async def test_start_task_with_session_resume(self):

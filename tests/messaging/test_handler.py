@@ -14,10 +14,10 @@ def handler(mock_platform, mock_cli_manager, mock_session_store):
 
 
 @pytest.mark.asyncio
-async def test_handle_message_turn_trace_includes_full_message_text(
+async def test_handle_message_turn_trace_omits_message_text_by_default(
     mock_platform, mock_cli_manager, mock_session_store, incoming_message_factory
 ):
-    """turn.received always records the verbatim user message (local debugging)."""
+    """turn.received records only message length unless raw logging is enabled."""
     secret = "user-message-content-visible-in-trace"
     handler = ClaudeMessageHandler(
         mock_platform,
@@ -33,14 +33,15 @@ async def test_handle_message_turn_trace_includes_full_message_text(
         await handler.handle_message(incoming)
     kwargs = trace_mock.call_args.kwargs
     assert kwargs["event"] == "turn.received"
-    assert kwargs["message_text"] == secret
+    assert kwargs["message_chars"] == len(secret)
+    assert "message_text" not in kwargs
 
 
 @pytest.mark.asyncio
-async def test_handle_message_log_raw_messaging_does_not_change_turn_received_shape(
+async def test_handle_message_raw_logging_includes_turn_received_text(
     mock_platform, mock_cli_manager, mock_session_store, incoming_message_factory
 ):
-    """LOG_RAW_MESSAGING_CONTENT is adapter-only; ingress TRACE always includes text."""
+    """LOG_RAW_MESSAGING_CONTENT opts into verbatim ingress TRACE text."""
     text = "visible-either-way"
     handler = ClaudeMessageHandler(
         mock_platform,
@@ -402,8 +403,11 @@ async def test_process_node_success_flow(handler, mock_cli_manager, mock_platfor
     mock_tree.root_id = "root_1"
     mock_tree.to_dict.return_value = {}
 
-    with patch.object(
-        handler.tree_queue, "get_tree_for_node", MagicMock(return_value=mock_tree)
+    with (
+        patch.object(
+            handler.tree_queue, "get_tree_for_node", MagicMock(return_value=mock_tree)
+        ),
+        patch("messaging.handler.trace_event") as trace_mock,
     ):
         await handler._process_node(node_id, mock_node)
 
@@ -419,6 +423,14 @@ async def test_process_node_success_flow(handler, mock_cli_manager, mock_platfor
         last_call = mock_platform.queue_edit_message.call_args_list[-1]
         assert "✅ *Complete*" in last_call[0][2]
         assert "Hello world" in last_call[0][2]
+
+        request_sent = next(
+            call.kwargs
+            for call in trace_mock.call_args_list
+            if call.kwargs["event"] == "claude_cli.request.sent"
+        )
+        assert request_sent["prompt_chars"] == len("hello")
+        assert "prompt" not in request_sent
 
     mock_cli_manager.get_or_create_session.assert_awaited_once_with(session_id=None)
     mock_session.start_task.assert_called_once()
