@@ -2,6 +2,7 @@
 
 import json
 import logging
+import stat
 from pathlib import Path
 
 from loguru import logger
@@ -14,6 +15,7 @@ def test_configure_logging_creates_parent_directories(tmp_path) -> None:
     log_file = tmp_path / "nested" / "dir" / "app.log"
     configure_logging(str(log_file), force=True)
     assert log_file.is_file()
+    assert stat.S_IMODE(log_file.stat().st_mode) == 0o600
 
 
 def test_configure_logging_writes_json_to_file(tmp_path):

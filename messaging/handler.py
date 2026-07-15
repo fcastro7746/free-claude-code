@@ -104,6 +104,11 @@ class ClaudeMessageHandler:
         creates/extends the message tree, and queues for processing.
         """
         platform_name = getattr(self.platform, "name", "messaging")
+        message_fields = (
+            {"message_text": incoming.text or ""}
+            if self._log_raw_messaging_content
+            else {"message_chars": len(incoming.text or "")}
+        )
         trace_event(
             stage="ingress",
             event="turn.received",
@@ -112,7 +117,7 @@ class ClaudeMessageHandler:
             platform_message_id=incoming.message_id,
             reply_to_message_id=incoming.reply_to_message_id,
             thread_id=getattr(incoming, "message_thread_id", None),
-            message_text=incoming.text or "",
+            **message_fields,
         )
 
         with logger.contextualize(
@@ -402,15 +407,20 @@ class ClaudeMessageHandler:
                     parent_resume_session_id=parent_session_id,
                     fork_requested=bool(parent_session_id),
                 )
+                prompt_fields = (
+                    {"prompt": incoming.text}
+                    if self._log_raw_messaging_content
+                    else {"prompt_chars": len(incoming.text)}
+                )
                 trace_event(
                     stage="claude_cli",
                     event="claude_cli.request.sent",
                     source=platform_nm,
                     chat_id=chat_id,
                     node_id=node_id,
-                    prompt=incoming.text,
                     fork_session_arg=bool(parent_session_id),
                     resume_session_arg=parent_session_id,
+                    **prompt_fields,
                 )
             except RuntimeError as e:
                 error_message = get_user_facing_error_message(e)

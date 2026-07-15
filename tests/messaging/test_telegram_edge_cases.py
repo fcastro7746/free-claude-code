@@ -160,16 +160,36 @@ async def test_on_start_command_replies_and_forwards():
     with patch("messaging.platforms.telegram.TELEGRAM_AVAILABLE", True):
         from messaging.platforms.telegram import TelegramPlatform
 
-        platform = TelegramPlatform(bot_token="t")
+        platform = TelegramPlatform(bot_token="t", allowed_user_id="123")
         with patch.object(
             platform, "_on_telegram_message", new_callable=AsyncMock
         ) as mock_msg:
             update = MagicMock()
             update.message.reply_text = AsyncMock()
+            update.effective_user.id = 123
 
             await platform._on_start_command(update, MagicMock())
             update.message.reply_text.assert_awaited_once()
             mock_msg.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_on_start_command_without_allowlist_is_rejected():
+    with patch("messaging.platforms.telegram.TELEGRAM_AVAILABLE", True):
+        from messaging.platforms.telegram import TelegramPlatform
+
+        platform = TelegramPlatform(bot_token="t", allowed_user_id=None)
+        with patch.object(
+            platform, "_on_telegram_message", new_callable=AsyncMock
+        ) as mock_msg:
+            update = MagicMock()
+            update.message.reply_text = AsyncMock()
+            update.effective_user.id = 123
+
+            await platform._on_start_command(update, MagicMock())
+
+            update.message.reply_text.assert_not_awaited()
+            mock_msg.assert_not_awaited()
 
 
 @pytest.mark.asyncio

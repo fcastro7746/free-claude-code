@@ -487,10 +487,24 @@ class TelegramPlatform(MessagingPlatform):
         self, update: Update, context: ContextTypes.DEFAULT_TYPE
     ) -> None:
         """Handle /start command."""
+        if not update.effective_user or not self._is_authorized_user(
+            str(update.effective_user.id)
+        ):
+            return
         if update.message:
             await update.message.reply_text("👋 Hello! I am the Claude Code Proxy Bot.")
         # We can also treat this as a message if we want it to trigger something
         await self._on_telegram_message(update, context)
+
+    def _is_authorized_user(self, user_id: str, *, voice: bool = False) -> bool:
+        allowed_user_id = (
+            str(self.allowed_user_id).strip() if self.allowed_user_id else ""
+        )
+        if allowed_user_id and user_id == allowed_user_id:
+            return True
+        access_type = "voice " if voice else ""
+        logger.warning("Unauthorized {}access attempt from {}", access_type, user_id)
+        return False
 
     async def _on_telegram_message(
         self, update: Update, context: ContextTypes.DEFAULT_TYPE
@@ -507,9 +521,7 @@ class TelegramPlatform(MessagingPlatform):
         user_id = str(update.effective_user.id)
         chat_id = str(update.effective_chat.id)
 
-        # Security check
-        if self.allowed_user_id and user_id != str(self.allowed_user_id).strip():
-            logger.warning(f"Unauthorized access attempt from {user_id}")
+        if not self._is_authorized_user(user_id):
             return
 
         message_id = str(update.message.message_id)
@@ -586,15 +598,14 @@ class TelegramPlatform(MessagingPlatform):
         ):
             return
 
-        if not self._voice_note_enabled:
-            await update.message.reply_text("Voice notes are disabled.")
-            return
-
         user_id = str(update.effective_user.id)
         chat_id = str(update.effective_chat.id)
 
-        if self.allowed_user_id and user_id != str(self.allowed_user_id).strip():
-            logger.warning(f"Unauthorized voice access attempt from {user_id}")
+        if not self._is_authorized_user(user_id, voice=True):
+            return
+
+        if not self._voice_note_enabled:
+            await update.message.reply_text("Voice notes are disabled.")
             return
 
         if not self._message_handler:

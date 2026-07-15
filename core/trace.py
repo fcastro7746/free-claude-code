@@ -1,8 +1,7 @@
 """Structured TRACE events for end-to-end request / CLI / provider logging.
 
 Emitted lines are merged into JSON log rows by ``config.logging_config``.
-Conversation and Claude Code prompts are logged verbatim unless values live under
-sanitized credential keys (e.g. ``api_key``, ``authorization``).
+Raw conversation and Claude Code prompt content is omitted by default.
 """
 
 from __future__ import annotations
@@ -60,7 +59,9 @@ def trace_event(*, stage: str, event: str, source: str, **fields: Any) -> None:
     logger.bind(trace_payload=payload).info("TRACE {}", event)
 
 
-def api_messages_request_snapshot(req: Any) -> dict[str, Any]:
+def api_messages_request_snapshot(
+    req: Any, *, include_content: bool = False
+) -> dict[str, Any]:
     """Return a sanitized snapshot of an Anthropic ``MessagesRequest``-like body."""
     if hasattr(req, "model_dump"):
         data = req.model_dump(mode="python")
@@ -68,6 +69,15 @@ def api_messages_request_snapshot(req: Any) -> dict[str, Any]:
         data = dict(req)
     else:
         data = {}
+
+    if not include_content:
+        return {
+            "model": data.get("model"),
+            "message_count": len(data.get("messages") or []),
+            "tool_count": len(data.get("tools") or []),
+            "max_tokens": data.get("max_tokens"),
+            "stream": data.get("stream"),
+        }
 
     snapshot: dict[str, Any] = {}
     for key in (
@@ -188,27 +198,26 @@ async def traced_async_stream(
 
 
 def provider_chat_body_snapshot(body: Mapping[str, Any]) -> dict[str, Any]:
-    """Sanitized OpenAI-compat chat body subset for traces (conversation text verbatim)."""
-    keys = ("model", "messages", "tools", "tool_choice", "temperature", "max_tokens")
-    snap = {k: body[k] for k in keys if k in body and body[k] is not None}
-    return _sanitize_trace_value(snap)
+    """Return metadata-only OpenAI-compatible request details for traces."""
+    return {
+        "model": body.get("model"),
+        "message_count": len(body.get("messages") or []),
+        "tool_count": len(body.get("tools") or []),
+        "tool_choice": body.get("tool_choice"),
+        "temperature": body.get("temperature"),
+        "max_tokens": body.get("max_tokens"),
+    }
 
 
 def provider_native_messages_body_snapshot(body: Mapping[str, Any]) -> dict[str, Any]:
-    """Sanitized Anthropic Messages API body subset for traces."""
-    keys = (
-        "model",
-        "messages",
-        "system",
-        "tools",
-        "tool_choice",
-        "max_tokens",
-        "thinking",
-        "metadata",
-        "temperature",
-        "top_p",
-        "top_k",
-        "stop_sequences",
-    )
-    snap = {k: body[k] for k in keys if k in body and body[k] is not None}
-    return _sanitize_trace_value(snap)
+    """Return metadata-only Anthropic request details for traces."""
+    return {
+        "model": body.get("model"),
+        "message_count": len(body.get("messages") or []),
+        "tool_count": len(body.get("tools") or []),
+        "tool_choice": body.get("tool_choice"),
+        "max_tokens": body.get("max_tokens"),
+        "temperature": body.get("temperature"),
+        "top_p": body.get("top_p"),
+        "top_k": body.get("top_k"),
+    }

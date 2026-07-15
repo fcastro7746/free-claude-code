@@ -1,5 +1,6 @@
 """Centralized configuration using Pydantic Settings."""
 
+import ipaddress
 import os
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -15,6 +16,28 @@ from .constants import HTTP_CONNECT_TIMEOUT_DEFAULT
 from .nim import NimSettings
 from .paths import default_claude_workspace_path, managed_env_path
 from .provider_ids import SUPPORTED_PROVIDER_IDS
+
+MIN_REMOTE_AUTH_TOKEN_LENGTH = 16
+
+
+def is_loopback_bind_host(host: str) -> bool:
+    """Return whether a server bind host is explicitly loopback-only."""
+    normalized = host.strip().lower().removeprefix("[").removesuffix("]")
+    if normalized == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(normalized).is_loopback
+    except ValueError:
+        return False
+
+
+def has_secure_remote_auth_token(token: str) -> bool:
+    """Return whether a token is suitable for a network-exposed server."""
+    normalized = token.strip()
+    return (
+        len(normalized) >= MIN_REMOTE_AUTH_TOKEN_LENGTH
+        and normalized.casefold() != "freecc"
+    )
 
 
 @dataclass(frozen=True, slots=True)
@@ -303,10 +326,9 @@ class Settings(BaseSettings):
     )
 
     # ==================== Server ====================
-    host: str = "0.0.0.0"
+    host: str = "127.0.0.1"
     port: int = 8082
-    # Optional server API key to protect endpoints (Anthropic-style)
-    # Set via env `ANTHROPIC_AUTH_TOKEN`. When empty, no auth is required.
+    # Optional on loopback; required for any non-loopback bind address.
     anthropic_auth_token: str = Field(
         default="", validation_alias="ANTHROPIC_AUTH_TOKEN"
     )
@@ -449,6 +471,18 @@ class Settings(BaseSettings):
         dotenv_value = _env_file_override(self.model_config, "ANTHROPIC_AUTH_TOKEN")
         if dotenv_value is not None:
             self.anthropic_auth_token = dotenv_value
+        return self
+
+    @model_validator(mode="after")
+    def require_auth_for_remote_bind(self) -> Settings:
+        if is_loopback_bind_host(self.host):
+            return self
+        if not has_secure_remote_auth_token(self.anthropic_auth_token):
+            raise ValueError(
+                "ANTHROPIC_AUTH_TOKEN must be at least "
+                f"{MIN_REMOTE_AUTH_TOKEN_LENGTH} characters and must not use the "
+                "example token when HOST is not loopback-only."
+            )
         return self
 
     def uses_process_anthropic_auth_token(self) -> bool:

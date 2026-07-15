@@ -173,7 +173,10 @@ class ClaudeProxyService:
                     event="api.request.received",
                     source="api",
                     message_count=len(routed.request.messages),
-                    snapshot=api_messages_request_snapshot(routed.request),
+                    snapshot=api_messages_request_snapshot(
+                        routed.request,
+                        include_content=self._settings.log_raw_api_payloads,
+                    ),
                 )
 
                 if self._settings.log_raw_api_payloads:
@@ -244,7 +247,10 @@ class ClaudeProxyService:
                     source="api",
                     message_count=len(routed.request.messages),
                     input_tokens=tokens,
-                    snapshot=api_messages_request_snapshot(routed.request),
+                    snapshot=api_messages_request_snapshot(
+                        routed.request,
+                        include_content=self._settings.log_raw_api_payloads,
+                    ),
                 )
                 return TokenCountResponse(input_tokens=tokens)
             except ProviderError:

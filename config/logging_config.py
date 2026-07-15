@@ -128,6 +128,7 @@ def configure_logging(
 
     # Truncate log file on fresh start for clean debugging
     log_path.write_text("")
+    log_path.chmod(0o600)
 
     # Add file sink: JSON lines, DEBUG level, context vars at top level
     logger.add(
