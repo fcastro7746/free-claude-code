@@ -21,7 +21,11 @@ from loguru import logger
 def _safe_json_dumps(obj: Any) -> str:
     try:
         return json.dumps(obj, indent=2, ensure_ascii=False, sort_keys=True)
-    except Exception:
+    except (TypeError, ValueError) as exc:
+        logger.debug(
+            "Transcript JSON serialization failed; falling back to str(): exc_type={}",
+            type(exc).__name__,
+        )
         return str(obj)
 
 
@@ -162,7 +166,12 @@ class SubagentSegment(Segment):
         if self.current_tool is not None:
             try:
                 rendered = self.current_tool.render(ctx)
-            except Exception:
+            except Exception as exc:
+                logger.warning(
+                    "Failed to render subagent tool segment (kind={}): exc_type={}",
+                    self.current_tool.kind,
+                    type(exc).__name__,
+                )
                 rendered = ""
             if rendered:
                 lines.append(rendered)
@@ -530,7 +539,13 @@ class TranscriptBuffer:
         for seg in self._segments:
             try:
                 out = seg.render(ctx)
-            except Exception:
+            except Exception as exc:
+                logger.warning(
+                    "Dropping transcript segment that failed to render "
+                    "(kind={}): exc_type={}",
+                    seg.kind,
+                    type(exc).__name__,
+                )
                 continue
             if out:
                 rendered.append(out)

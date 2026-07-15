@@ -116,7 +116,9 @@ class ContentBlockManager:
         state.task_arg_buffer += args
         try:
             args_json = json.loads(state.task_arg_buffer)
-        except Exception:
+        except json.JSONDecodeError:
+            # Args stream in across deltas; incomplete JSON is expected until the
+            # final chunk arrives, so keep buffering rather than swallowing errors.
             return None
 
         _normalize_task_run_in_background(args_json)
